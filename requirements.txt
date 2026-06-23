@@ -1,0 +1,26 @@
+# Edge AI Quantization Explorer - Python Dependencies
+# Optimized for RUBIK Pi 3 (Edge Device)
+
+# Core Web Framework
+Flask==3.0.0
+Werkzeug==3.0.1
+
+# TensorFlow and TensorFlow Lite (CPU-optimized)
+tensorflow==2.15.0
+# For lighter installation on edge devices, you can use:
+# tensorflow-cpu==2.15.0
+
+# Image Processing
+Pillow==10.1.0
+
+# Numerical Computing
+numpy==1.24.3
+
+# System Monitoring
+psutil==5.9.6
+
+# Database
+# (sqlite3 is included in Python standard library)
+
+# Additional utilities
+python-dateutil==2.8.2

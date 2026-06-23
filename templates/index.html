@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Edge AI Quantization Explorer{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-speedometer2"></i> Dashboard
+        </h1>
+    </div>
+</div>
+
+<!-- System Metrics Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card metric-card">
+            <div class="card-body">
+                <h6 class="text-uppercase mb-2" style="opacity: 0.8;"><i class="bi bi-cpu"></i> CPU Usage</h6>
+                <h2 id="cpu-metric">{{ "%.1f"|format(system_metrics.cpu_percent) }}%</h2>
+                <small>{{ system_info.cpu_count_logical }} cores @ {{ "%.0f"|format(system_info.cpu_freq_mhz) if system_info.cpu_freq_mhz else '?' }} MHz</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card metric-card">
+            <div class="card-body">
+                <h6 class="text-uppercase mb-2" style="opacity: 0.8;"><i class="bi bi-memory"></i> Memory</h6>
+                <h2 id="memory-metric">{{ "%.1f"|format(system_metrics.memory.percent) }}%</h2>
+                <small>{{ "%.0f"|format(system_metrics.memory.used_mb) }} / {{ "%.0f"|format(system_info.memory_total_mb) }} MB</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card metric-card">
+            <div class="card-body">
+                <h6 class="text-uppercase mb-2" style="opacity: 0.8;"><i class="bi bi-thermometer-half"></i> Temperature</h6>
+                <h2 id="temp-metric">
+                    {% if system_metrics.temperature_c %}
+                        {{ "%.1f"|format(system_metrics.temperature_c) }}°C
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </h2>
+                <small>System temperature</small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card metric-card">
+            <div class="card-body">
+                <h6 class="text-uppercase mb-2" style="opacity: 0.8;"><i class="bi bi-hdd"></i> Platform</h6>
+                <h2 style="font-size: 1.5rem;">{{ system_info.platform }}</h2>
+                <small>Edge AI Device</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Live Monitoring Chart -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-activity"></i> Real-time System Monitoring</h5>
+                <span class="badge bg-success"><i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i> Live</span>
+            </div>
+            <div class="card-body">
+                <div style="height: 250px;">
+                    <canvas id="systemMonitorChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Available Models & Stats -->
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-box"></i> Available Models</h5>
+            </div>
+            <div class="card-body">
+                <div class="list-group list-group-flush">
+                    {% for model in models %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-1">{{ model.name }}</h6>
+                                <small class="text-muted">{{ model.description[:80] }}...</small>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge bg-primary">{{ model.model_type.value }}</span>
+                                <small class="text-muted d-block">{{ model.input_shape[0] }}x{{ model.input_shape[1] }}</small>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-3">
+                    <a href="/models" class="btn btn-gradient btn-sm">
+                        <i class="bi bi-arrow-right"></i> View All Models
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card mb-3">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-bar-chart"></i> Statistics</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Total Experiments</span>
+                        <strong>{{ db_stats.total_experiments }}</strong>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Total Benchmarks</span>
+                        <strong>{{ db_stats.total_benchmarks }}</strong>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Models Tested</span>
+                        <strong>{{ db_stats.unique_models }}</strong>
+                    </div>
+                </div>
+                <a href="/experiments" class="btn btn-outline-primary btn-sm w-100">
+                    <i class="bi bi-journal-code"></i> View Experiments
+                </a>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-lightning"></i> Quick Actions</h5>
+            </div>
+            <div class="card-body">
+                <a href="/inference" class="btn btn-gradient btn-sm w-100 mb-2">
+                    <i class="bi bi-play-circle"></i> Run Inference
+                </a>
+                <a href="/comparison" class="btn btn-outline-secondary btn-sm w-100 mb-2">
+                    <i class="bi bi-bar-chart"></i> Compare Models
+                </a>
+                <a href="/benchmark" class="btn btn-outline-secondary btn-sm w-100">
+                    <i class="bi bi-clock-history"></i> Benchmark
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Experiments -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-clock-history"></i> Recent Experiments</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_experiments %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Model</th>
+                                <th>Variant</th>
+                                <th>Backend</th>
+                                <th>Latency</th>
+                                <th>CPU</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for exp in recent_experiments %}
+                            <tr>
+                                <td>{{ exp.model_name }}</td>
+                                <td><span class="badge bg-info">{{ exp.variant.upper() }}</span></td>
+                                <td>{{ exp.backend }}</td>
+                                <td>{{ "%.2f"|format(exp.latency_ms) }} ms</td>
+                                <td>{{ "%.1f"|format(exp.cpu_usage) if exp.cpu_usage else 'N/A' }}%</td>
+                                <td><small>{{ exp.timestamp }}</small></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center mb-0">No experiments yet. Run your first inference!</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let systemChart = null;
+    let monitorData = {
+        labels: [],
+        cpu: [],
+        memory: [],
+        maxPoints: 30
+    };
+
+    // Initialize the live monitoring chart
+    function initSystemChart() {
+        const ctx = document.getElementById('systemMonitorChart');
+        if (!ctx) return;
+
+        systemChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'CPU Usage (%)',
+                        data: [],
+                        borderColor: 'rgb(102, 126, 234)',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Memory Usage (%)',
+                        data: [],
+                        borderColor: 'rgb(75, 192, 192)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        borderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: 500
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: {
+                            callback: function(value) {
+                                return value + '%';
+                            }
+                        },
+                        grid: {
+                            color: 'rgba(0, 0, 0, 0.05)'
+                        }
+                    },
+                    x: {
+                        display: false
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            usePointStyle: true,
+                            padding: 15
+                        }
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                },
+                interaction: {
+                    mode: 'nearest',
+                    axis: 'x',
+                    intersect: false
+                }
+            }
+        });
+    }
+
+    // Update chart with new data
+    function updateSystemChart(cpuPercent, memoryPercent) {
+        if (!systemChart) {
+            initSystemChart();
+        }
+
+        const now = new Date();
+        const timeLabel = now.toLocaleTimeString();
+
+        monitorData.labels.push(timeLabel);
+        monitorData.cpu.push(cpuPercent);
+        monitorData.memory.push(memoryPercent);
+
+        // Keep only last N data points
+        if (monitorData.labels.length > monitorData.maxPoints) {
+            monitorData.labels.shift();
+            monitorData.cpu.shift();
+            monitorData.memory.shift();
+        }
+
+        systemChart.data.labels = monitorData.labels;
+        systemChart.data.datasets[0].data = monitorData.cpu;
+        systemChart.data.datasets[1].data = monitorData.memory;
+        systemChart.update('none');
+    }
+
+    // Real-time system metrics update
+    function updateSystemMetrics() {
+        fetch('/system/status')
+            .then(response => response.json())
+            .then(data => {
+                // Update metric cards
+                document.getElementById('cpu-metric').textContent = data.cpu_percent.toFixed(1) + '%';
+                document.getElementById('memory-metric').textContent = data.memory.percent.toFixed(1) + '%';
+                if (data.temperature_c) {
+                    document.getElementById('temp-metric').textContent = data.temperature_c.toFixed(1) + '°C';
+                }
+
+                // Update live chart
+                updateSystemChart(data.cpu_percent, data.memory.percent);
+            })
+            .catch(error => console.error('Error updating metrics:', error));
+    }
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        initSystemChart();
+        updateSystemMetrics(); // Initial update
+    });
+
+    // Update every 2 seconds
+    setInterval(updateSystemMetrics, 2000);
+</script>
+{% endblock %}

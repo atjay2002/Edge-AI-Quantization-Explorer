@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Benchmark{% endblock %}
+{% block content %}
+<h1><i class="bi bi-clock-history"></i> Benchmarking</h1>
+<div class="row mt-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5>Configuration</h5>
+                <form id="benchmark-form">
+                    <div class="mb-3">
+                        <label>Model</label>
+                        <select class="form-select" name="model_id" required>
+                            {% for model in models %}<option value="{{ model.id }}">{{ model.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label>Variant</label>
+                        <select class="form-select" name="variant"><option value="fp32">FP32</option><option value="fp16">FP16</option><option value="dynamic">Dynamic INT8</option><option value="int8">Full INT8</option></select>
+                    </div>
+                    <div class="mb-3">
+                        <label>Iterations</label>
+                        <input type="number" class="form-control" name="iterations" value="100" min="10" max="1000">
+                    </div>
+                    <button type="submit" class="btn btn-gradient w-100">Run Benchmark</button>
+                </form>
+                <hr>
+                <button class="btn btn-outline-primary w-100" onclick="runComparison()">Compare All Variants</button>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <div id="results" style="display:none;">
+                    <h5>Results</h5>
+                    <div class="row">
+                        <div class="col-md-6"><p>Mean Latency: <strong id="mean-latency"></strong></p></div>
+                        <div class="col-md-6"><p>Throughput: <strong id="throughput"></strong></p></div>
+                    </div>
+                    <canvas id="benchmark-chart" height="100"></canvas>
+                </div>
+                <div id="placeholder" class="text-center py-5">Run a benchmark to see results</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+let benchChart;
+document.getElementById('benchmark-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData);
+    const response = await fetch('/api/benchmark', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    const result = await response.json();
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('mean-latency').textContent = result.mean_latency_ms.toFixed(2) + ' ms';
+    document.getElementById('throughput').textContent = result.throughput_fps.toFixed(2) + ' FPS';
+});
+async function runComparison() {
+    const modelId = document.querySelector('[name="model_id"]').value;
+    const response = await fetch('/api/benchmark/compare', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({model_id: modelId, variants: ['fp32', 'fp16', 'dynamic', 'int8']})
+    });
+    const data = await response.json();
+    if (benchChart) benchChart.destroy();
+    benchChart = new Chart(document.getElementById('benchmark-chart'), data.charts.latency);
+}
+</script>
+{% endblock %}

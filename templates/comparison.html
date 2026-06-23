@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+
+{% block title %}Compare Models - Edge AI Quantization Explorer{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <h1 class="mb-4"><i class="bi bi-bar-chart"></i> Model Comparison Dashboard</h1>
+        <p class="text-muted">Compare performance, accuracy, and resource usage across different quantization variants</p>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Configuration Panel -->
+    <div class="col-md-4">
+        <div class="card sticky-top" style="top: 20px;">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-sliders"></i> Configuration</h5>
+            </div>
+            <div class="card-body">
+                <form id="comparison-form" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Model</label>
+                        <select class="form-select" name="model_id" required>
+                            <option value="">Select model...</option>
+                            {% for model in models %}
+                            <option value="{{ model.id }}">{{ model.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Variants to Compare</label>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="variants[]" value="fp32" id="var-fp32" checked>
+                            <label class="form-check-label" for="var-fp32">
+                                <span class="badge bg-primary">FP32</span> Full Precision
+                            </label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="variants[]" value="fp16" id="var-fp16" checked>
+                            <label class="form-check-label" for="var-fp16">
+                                <span class="badge bg-info">FP16</span> Half Precision
+                            </label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="variants[]" value="dynamic" id="var-dynamic" checked>
+                            <label class="form-check-label" for="var-dynamic">
+                                <span class="badge bg-warning">Dynamic</span> Dynamic INT8
+                            </label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="variants[]" value="int8" id="var-int8" checked>
+                            <label class="form-check-label" for="var-int8">
+                                <span class="badge bg-success">INT8</span> Full Integer
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Backend</label>
+                        <select class="form-select" name="backend">
+                            <option value="CPU">CPU</option>
+                            <option value="GPU">GPU (if available)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Upload Test Image</label>
+                        <input type="file" class="form-control" name="image" id="comp-image-input" accept="image/*" required>
+                        <div id="comp-image-preview" class="mt-2" style="display:none;">
+                            <img id="comp-preview-img" class="img-fluid rounded" style="max-height: 150px;">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-gradient w-100">
+                        <i class="bi bi-bar-chart-fill"></i> Run Comparison
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Panel -->
+    <div class="col-md-8">
+        <!-- Loading State -->
+        <div id="loading-container" style="display:none;" class="text-center py-5">
+            <div class="card">
+                <div class="card-body py-5">
+                    <div class="loading-spinner mx-auto mb-3"></div>
+                    <p class="text-muted">Running comparison across variants...</p>
+                    <small class="text-muted">This may take a moment</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Placeholder State -->
+        <div id="placeholder" class="text-center text-muted py-5">
+            <div class="card">
+                <div class="card-body py-5">
+                    <i class="bi bi-bar-chart" style="font-size: 4rem; opacity: 0.3;"></i>
+                    <p class="mt-3">Select a model and upload an image to compare variants</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Container -->
+        <div id="results-container" style="display:none;">
+            <!-- Summary Cards -->
+            <div class="row mb-4">
+                <div class="col-md-4">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <div class="text-muted small">Fastest Variant</div>
+                            <div class="fs-4 fw-bold text-success" id="fastest-variant">-</div>
+                            <div class="small text-muted" id="fastest-latency">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <div class="text-muted small">Smallest Model</div>
+                            <div class="fs-4 fw-bold text-primary" id="smallest-variant">-</div>
+                            <div class="small text-muted" id="smallest-size">-</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <div class="text-muted small">Lowest CPU</div>
+                            <div class="fs-4 fw-bold text-info" id="lowest-cpu-variant">-</div>
+                            <div class="small text-muted" id="lowest-cpu-usage">-</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Latency Comparison Chart -->
+            <div class="card mb-4">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-speedometer"></i> Inference Latency Comparison</h5>
+                </div>
+                <div class="card-body">
+                    <div style="height: 300px;">
+                        <canvas id="latency-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Metrics Chart -->
+            <div class="card mb-4">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-cpu"></i> Resource Usage Comparison</h5>
+                </div>
+                <div class="card-body">
+                    <div style="height: 300px;">
+                        <canvas id="resource-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Results Table -->
+            <div class="card">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-table"></i> Detailed Comparison</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Variant</th>
+                                    <th>Latency</th>
+                                    <th>CPU Usage</th>
+                                    <th>Memory Usage</th>
+                                    <th>Top Prediction</th>
+                                    <th>Confidence</th>
+                                </tr>
+                            </thead>
+                            <tbody id="results-table"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let latencyChart = null;
+    let resourceChart = null;
+
+    // Image preview
+    document.getElementById('comp-image-input').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('comp-preview-img').src = e.target.result;
+                document.getElementById('comp-image-preview').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    // Form submission
+    document.getElementById('comparison-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+
+        // Show loading
+        document.getElementById('placeholder').style.display = 'none';
+        document.getElementById('results-container').style.display = 'none';
+        document.getElementById('loading-container').style.display = 'block';
+
+        try {
+            const response = await fetch('/api/comparison', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            if (response.ok) {
+                displayComparisonResults(data.results);
+            } else {
+                alert('Error: ' + (data.error || 'Unknown error'));
+                document.getElementById('loading-container').style.display = 'none';
+                document.getElementById('placeholder').style.display = 'block';
+            }
+        } catch (error) {
+            console.error('Comparison error:', error);
+            alert('Error running comparison: ' + error);
+            document.getElementById('loading-container').style.display = 'none';
+            document.getElementById('placeholder').style.display = 'block';
+        }
+    });
+
+    function displayComparisonResults(results) {
+        document.getElementById('loading-container').style.display = 'none';
+        document.getElementById('results-container').style.display = 'block';
+
+        const variants = Object.keys(results);
+        const latencies = [];
+        const cpuUsages = [];
+        const memoryUsages = [];
+        const labels = [];
+
+        // Find best performers
+        let fastestVariant = '', fastestLatency = Infinity;
+        let smallestVariant = '', lowestCpu = Infinity;
+
+        variants.forEach(variant => {
+            const result = results[variant];
+            if (result.error) return;
+
+            labels.push(variant.toUpperCase());
+            latencies.push(result.latency_ms);
+
+            const cpuMean = result.system_metrics?.aggregated?.cpu_mean || 0;
+            const memMean = result.system_metrics?.aggregated?.memory_mean || 0;
+            cpuUsages.push(cpuMean);
+            memoryUsages.push(memMean);
+
+            if (result.latency_ms < fastestLatency) {
+                fastestLatency = result.latency_ms;
+                fastestVariant = variant.toUpperCase();
+            }
+
+            if (cpuMean < lowestCpu) {
+                lowestCpu = cpuMean;
+                smallestVariant = variant.toUpperCase();
+            }
+        });
+
+        // Update summary cards
+        document.getElementById('fastest-variant').textContent = fastestVariant;
+        document.getElementById('fastest-latency').textContent = fastestLatency.toFixed(2) + ' ms';
+        document.getElementById('smallest-variant').textContent = smallestVariant;
+        document.getElementById('smallest-size').textContent = 'Lowest resource usage';
+        document.getElementById('lowest-cpu-variant').textContent = smallestVariant;
+        document.getElementById('lowest-cpu-usage').textContent = lowestCpu.toFixed(1) + '% CPU';
+
+        // Create latency chart
+        if (latencyChart) latencyChart.destroy();
+        latencyChart = new Chart(document.getElementById('latency-chart'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Latency (ms)',
+                    data: latencies,
+                    backgroundColor: [
+                        'rgba(102, 126, 234, 0.6)',
+                        'rgba(75, 192, 192, 0.6)',
+                        'rgba(255, 206, 86, 0.6)',
+                        'rgba(54, 162, 235, 0.6)'
+                    ],
+                    borderColor: [
+                        'rgb(102, 126, 234)',
+                        'rgb(75, 192, 192)',
+                        'rgb(255, 206, 86)',
+                        'rgb(54, 162, 235)'
+                    ],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    title: {
+                        display: true,
+                        text: 'Lower is better'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: 'Milliseconds' }
+                    }
+                }
+            }
+        });
+
+        // Create resource usage chart
+        if (resourceChart) resourceChart.destroy();
+        resourceChart = new Chart(document.getElementById('resource-chart'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'CPU Usage (%)',
+                        data: cpuUsages,
+                        backgroundColor: 'rgba(102, 126, 234, 0.6)',
+                        borderColor: 'rgb(102, 126, 234)',
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Memory Usage (%)',
+                        data: memoryUsages,
+                        backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                        borderColor: 'rgb(75, 192, 192)',
+                        borderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        title: { display: true, text: 'Percentage (%)' }
+                    }
+                }
+            }
+        });
+
+        // Populate table
+        const tableBody = document.getElementById('results-table');
+        tableBody.innerHTML = variants.map(variant => {
+            const result = results[variant];
+            if (result.error) {
+                return `<tr><td>${variant.toUpperCase()}</td><td colspan="5" class="text-danger">Error: ${result.error}</td></tr>`;
+            }
+
+            const topPred = result.predictions[0];
+            const cpuMean = result.system_metrics?.aggregated?.cpu_mean || 0;
+            const memMean = result.system_metrics?.aggregated?.memory_mean || 0;
+
+            return `
+                <tr>
+                    <td><span class="badge bg-secondary">${variant.toUpperCase()}</span></td>
+                    <td><strong>${result.latency_ms.toFixed(2)} ms</strong></td>
+                    <td>${cpuMean.toFixed(1)}%</td>
+                    <td>${memMean.toFixed(1)}%</td>
+                    <td>${topPred.class}</td>
+                    <td><span class="badge bg-success">${(topPred.confidence * 100).toFixed(1)}%</span></td>
+                </tr>
+            `;
+        }).join('');
+    }
+</script>
+{% endblock %}

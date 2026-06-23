@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Experiments{% endblock %}
+{% block content %}
+<h1><i class="bi bi-journal-code"></i> Experiment Tracking</h1>
+<div class="row mt-4">
+    <div class="col-md-3">
+        <div class="card metric-card"><div class="card-body"><h6>Total Experiments</h6><h2>{{ stats.total_experiments }}</h2></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card metric-card"><div class="card-body"><h6>Total Benchmarks</h6><h2>{{ stats.total_benchmarks }}</h2></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card metric-card"><div class="card-body"><h6>Models Tested</h6><h2>{{ stats.unique_models }}</h2></div></div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <button class="btn btn-outline-primary w-100" onclick="exportData('csv')">Export CSV</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5>Recent Experiments</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead><tr><th>Model</th><th>Variant</th><th>Backend</th><th>Latency</th><th>CPU</th><th>Timestamp</th></tr></thead>
+                        <tbody>
+                            {% for exp in experiments %}
+                            <tr>
+                                <td>{{ exp.model_name }}</td>
+                                <td><span class="badge bg-info">{{ exp.variant.upper() }}</span></td>
+                                <td>{{ exp.backend }}</td>
+                                <td>{{ "%.2f"|format(exp.latency_ms) }} ms</td>
+                                <td>{{ "%.1f"|format(exp.cpu_usage) if exp.cpu_usage else 'N/A' }}%</td>
+                                <td><small>{{ exp.timestamp }}</small></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function exportData(format) {
+    fetch('/api/reports/generate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({type: format, table: 'experiments'})
+    }).then(response => response.json()).then(data => alert('Report generated: ' + data.file));
+}
+</script>
+{% endblock %}
